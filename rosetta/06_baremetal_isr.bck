@@ -1,0 +1,22 @@
+@profile(freestanding)
+module kernel.runqueue exports [TaskNode, splice_after, uart_rx_isr]
+
+schema TaskNode[@G]
+    id       : u32
+    deadline : u64[cyc]
+    prev     : Link[TaskNode @G]?
+    next     : Link[TaskNode @G]?
+end
+
+fn splice_after[@G](pool : mut topology[TaskNode] @G, anchor : Link[TaskNode @G], node : Link[TaskNode @G])
+    let old_next := anchor ~> next
+    node ~> prev <- Some(anchor)
+    node ~> next <- old_next
+    anchor ~> next <- Some(node)
+end
+
+@isr(@vector 36, @max_stack 256)
+fn uart_rx_isr(regs : mut Mmio[Uart16550], rx_ring : mut SpscRing[u8, 256]) using [UnsafeHw]
+    let status := regs.read_volatile(@offset 0x14)
+    when (status % 2) == 1 => rx_ring.try_push(regs.read_volatile(@offset 0x00))
+end

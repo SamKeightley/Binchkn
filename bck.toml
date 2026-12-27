@@ -1,0 +1,21 @@
+[workspace]
+name = "binchkn"
+wordmark = "/bin/chkn"
+version = "0.1.0-spec"
+spec_revision = "2.0"
+cli = "bck"
+extension = ".bck"
+outline_extension = ".bcki"
+magic_le = "0x4E4B4342"
+
+[quarantine]
+standalone = true
+dekker_dependencies = false
+notes = "Independent language lab; graduate mechanisms to Dekker only via docs/GRADUATION-LEDGER.md."
+
+[compiler]
+parser = "LL(1)"
+lookahead = 1
+refinement_solver = "QF_LIA+KnownBits"
+hash_algorithm = "BLAKE3"
+dual_hash = ["impl_hash", "abi_hash"]

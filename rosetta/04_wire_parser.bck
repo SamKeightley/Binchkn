@@ -1,0 +1,32 @@
+module wire.packet exports [PacketHeader, ParseErr, decode_packet]
+
+const MAGIC_V1 : u32 := 0x534C_5831
+const MAX_PAYLOAD : usize := 16_384
+
+schema PacketHeader
+    version : u8
+    flags   : u8
+    seq     : u64
+    body    : Slice[u8]
+    invariant body.len <= 16_384
+end
+
+variant ParseErr
+    case Truncated(needed : usize, actual : usize)
+    case BadMagic(found : u32)
+    case Oversized(declared : usize)
+end
+
+fn decode_packet(buf : val Slice[u8]) -> Result[PacketHeader, ParseErr]
+    when buf.len < 16 => return Err(ParseErr.Truncated(@needed 16, @actual buf.len))
+    let magic := buf |> read_u32_le(0)
+    when magic != MAGIC_V1 => return Err(ParseErr.BadMagic(@found magic))
+    let version := buf |> read_u8(4)
+    let flags := buf |> read_u8(5)
+    let body_len := buf |> read_u16_le_as_usize(6)
+    when body_len > MAX_PAYLOAD => return Err(ParseErr.Oversized(@declared body_len))
+    narrow((16 + body_len) <= buf.len) else return Err(ParseErr.Truncated(@needed 16 + body_len, @actual buf.len))
+    let seq := buf |> read_u64_le(8)
+    let body := buf |> subslice(@start 16, @len body_len)
+    return Ok(PacketHeader(@version, @flags, @seq, @body))
+end

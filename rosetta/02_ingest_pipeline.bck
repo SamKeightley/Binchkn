@@ -1,0 +1,30 @@
+module telemetry.ingest exports [Net, Store, Clock, ingest_batch]
+
+effect Net
+    fn recv_bounded(max_bytes : usize, timeout : i64[ms]) -> Result[Slice[u8], NetErr]
+end
+
+effect Store
+    fn append_batch(key : Str, payload : val Slice[u8]) -> Result[u64, StoreErr]
+end
+
+effect Clock
+    fn now_mono() -> i64[ms]
+end
+
+fn ingest_batch(primary_key : Str, backup_key : Str, deadline : i64[ms]) -> Result[u64, AppErr] using [Net, Store, Clock]
+    require deadline > 0[ms]
+    let t0 := Clock.now_mono()
+    let budget := deadline - t0
+    when budget <= 0[ms] => return Err(AppErr.Expired)
+
+    arena scratch do
+        let frame := Net.recv_bounded(@max_bytes 65_536, @timeout budget) ?> validate_checksum(@region scratch)
+        par do
+            branch seq_a := Store.append_batch(@key primary_key, @payload val frame)
+            branch seq_b := Store.append_batch(@key backup_key, @payload val frame)
+            let committed := seq_a? + seq_b?
+            return Ok(committed)
+        end
+    end
+end

@@ -1,0 +1,40 @@
+module wire.packet_specs exports []
+
+import wire.packet
+import escrow.ledger
+
+verify "wire codec round-trip, truncation safety, and deterministic mock replay"
+    law codec_roundtrip forall (hdr : PacketHeader) do
+        let bytes := hdr |> encode_packet
+        let decoded := bytes |> decode_packet
+        check decoded == Ok(hdr)
+    end
+
+    law prefix_truncation_never_panics forall (hdr : PacketHeader, cut : usize) do
+        let bytes := hdr |> encode_packet
+        when cut < bytes.len do
+            let prefix := bytes |> subslice(@start 0, @len cut)
+            let res := prefix |> decode_packet
+            check res.is_err()
+        end
+    end
+
+    law escrow_conservation forall (id : u64, dep : i64[aud_cents], fee : i64[aud_cents]) do
+        when (dep > 100[aud_cents]) and (fee >= 0[aud_cents]) and (fee < dep) do
+            let e0 := Escrow.new(@id id)
+            let e1 := e0 |> fund(@deposit dep, @fee_quote fee)
+            let out := e1 |> release
+            check (out.payout + out.account.fee) == dep
+            check out.account.balance == 0[aud_cents]
+        end
+    end
+
+    handle do
+        let res := ingest_batch(@primary_key "shard_a", @backup_key "shard_b", @deadline 50[ms])
+        check res == Ok(2)
+    with
+        case Clock.now_mono() => resume(10[ms])
+        case Net.recv_bounded(max_b, t) => resume(Ok(fixture_valid_frame()))
+        case Store.append_batch(k, p) => resume(Ok(1))
+    end
+end

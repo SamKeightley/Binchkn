@@ -1,0 +1,29 @@
+module escrow.ledger exports [EscrowState, Escrow, fund, release]
+
+state EscrowState is Created | Funded | Released | Refunded end
+
+schema Escrow
+    id      : u64
+    balance : i64[aud_cents]
+    fee     : i64[aud_cents]
+    invariant balance >= 0[aud_cents]
+    invariant fee >= 0[aud_cents]
+end
+
+fn fund(e : iso Escrow@Created, deposit : i64[aud_cents], fee_quote : i64[aud_cents]) -> iso Escrow@Funded
+    require deposit > 0[aud_cents]
+    require fee_quote >= 0[aud_cents] and fee_quote < deposit
+    ensure result.balance == deposit - fee_quote
+    var next := iso e
+    next.balance <- deposit - fee_quote
+    next.fee <- fee_quote
+    return transition[Funded](iso next)
+end
+
+fn release(e : iso Escrow@Funded) -> Tuple[iso Escrow@Released, i64[aud_cents]]
+    require e.balance > 0[aud_cents]
+    let payout := e.balance
+    var closed := iso e
+    closed.balance <- 0[aud_cents]
+    return Pair(@account transition[Released](iso closed), @payout payout)
+end

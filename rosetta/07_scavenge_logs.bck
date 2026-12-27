@@ -1,0 +1,15 @@
+#!/usr/bin/env bck
+# /bin/chkn — zero-ceremony capability-sandboxed CLI script
+
+@profile(script)
+
+schema EntrySummary := LogRecord pick [timestamp, shard_id, payload_bytes]
+
+fn main(src : ReadFile, out : WriteDir, @limit : usize := 65_536) -> Result[usize, IoErr] using [Console]
+    require limit > 0
+    let oversized := src.records() ?> filter_above(@bytes limit)
+    when oversized.len == 0 => return Ok(0)
+    out.write_atomic(@name "oversized.tsv", @data oversized.to_tsv())?
+    Console.println(@msg oversized.digest_line())
+    return Ok(oversized.len)
+end
